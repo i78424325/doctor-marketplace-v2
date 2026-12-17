@@ -14,6 +14,8 @@ SITE = ORIGIN + BASE
 VER = time.strftime('%m%d%H%M')
 INDEX = os.environ.get('SITE_INDEX') == '1'  # 1 — открыть сайт поисковикам (когда переедет на свой домен)
 REV = os.environ.get('GITHUB_SHA') or 'local'  # какая версия репозитория собрана — конструктор сверяет её с последней правкой
+OWN = BASE == '/' and 'github.io' not in ORIGIN  # свой домен на хостинге с Apache (рег.ру) — нужен .htaccess
+MOVED = os.environ.get('SITE_MOVED_TO', '').rstrip('/')  # сайт переехал на этот адрес: каждая страница этой сборки сразу открывает такую же там
 
 def esc(s):
     """Экранирование для HTML. Фигурные скобки тоже: текст из админки никогда не станет шаблонным тегом {{…}}."""
@@ -1457,6 +1459,9 @@ for name in ('site', 'voice', 'brief'):
     (OUT / 'js' / (name + '.js')).write_text(tokens((SRC / 'js' / (name + '.js')).read_text(encoding='utf-8')), encoding='utf-8')
 for path, text in PAGES_OUT:
     (OUT / path).mkdir(parents=True, exist_ok=True)
+    # основной адрес страницы для поисковиков и соцсетей: ссылки с ?utm=… и другими хвостами не считаются отдельными страницами
+    _url = esc(SITE + path)
+    text = text.replace('<meta name="robots"', '<link rel="canonical" href="%s">\n<meta property="og:url" content="%s">\n<meta name="robots"' % (_url, _url), 1)
     (OUT / path / 'index.html').write_text(text, encoding='utf-8')
 
 # ---------- конструктор: версии страниц для редактора (с пометками полей и скрытыми блоками) и их данные ----------
@@ -1494,6 +1499,42 @@ _lastmod = {p: d for p, d in _lastmod.items() if re.fullmatch(r'\d{4}-\d{2}-\d{2
     '<url><loc>%s</loc>%s</url>' % (esc(SITE + p), '<lastmod>%s</lastmod>' % _lastmod[p] if p in _lastmod else '') for p, _ in PAGES_OUT if CASES or p != 'keysy/'), encoding='utf-8')
 (OUT / 'robots.txt').write_text('User-agent: *\n%s\n' % ('Allow: /\nSitemap: %ssitemap.xml' % SITE if INDEX else 'Disallow: /'), encoding='utf-8')
 (OUT / '.nojekyll').write_text('', encoding='utf-8')
+if OWN:  # хостинг с Apache (рег.ру). На https переводит галочка в ispmanager: «Сайты» → домен → «Перенаправлять HTTP-запросы в HTTPS»
+    (OUT / '.htaccess').write_text('''# Собрано build.py для своего домена. Не править на сервере: при следующей выкладке файл заменится.
+ErrorDocument 404 /404.html
+AddDefaultCharset utf-8
+AddType text/yaml .yml
+<IfModule mod_rewrite.c>
+RewriteEngine On
+# www.домен → домен: у сайта один адрес
+RewriteCond %{HTTP_HOST} ^www\\.(.+)$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+</IfModule>
+<IfModule mod_headers.c>
+# страницы и данные конструктора всегда свежие: правки из админки видны сразу
+<FilesMatch "\\.(html|json|xml|txt|yml)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+# скрипты подключаются с ?v=версия, шрифты не меняются
+<FilesMatch "\\.(js|woff2)$">
+Header set Cache-Control "public, max-age=2592000"
+</FilesMatch>
+<FilesMatch "\\.(webp|png|jpe?g|svg|ico)$">
+Header set Cache-Control "public, max-age=604800"
+</FilesMatch>
+</IfModule>
+''', encoding='utf-8')
+if MOVED:  # копия на старом адресе: любая страница (и ссылка входа в админку с #хвостом) открывает такую же на новом
+    _js_to, _js_base = (json.dumps(x).replace('</', '<\\/') for x in (MOVED, BASE))
+    for _f in OUT.rglob('*.html'):
+        _rel = _f.relative_to(OUT).as_posix()
+        _to = esc(MOVED + '/' + ('' if _rel == '404.html' else _rel[:-len('index.html')] if _rel.endswith('index.html') else _rel))
+        _f.write_text('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+                      '<title>Сайт переехал — %s</title><link rel="canonical" href="%s">'
+                      '<script>var p=location.pathname,b=%s;location.replace(%s+(p.indexOf(b)===0?p.slice(b.length-1):"/")+location.search+location.hash)</script>'
+                      '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript></head><body><p>Сайт переехал: <a href="%s">%s</a></p></body></html>'
+                      % (esc(COMPANY), _to, _js_base, _js_to, _to, _to, esc(MOVED.split('//')[-1])), encoding='utf-8')
+    (OUT / 'sitemap.xml').unlink(missing_ok=True)
 sizes = sorted(((p.stat().st_size, str(p.relative_to(OUT))) for p in OUT.rglob('index.html')), reverse=True)
 print('built', VER, '→', OUT, '| страниц:', len(PAGES_OUT) + 2, '| новостей:', len(NEWS), '| кейсов:', len(CASES), '| документов:', len(DOCS), '| своих страниц:', len(PAGES),
       '| самая тяжёлая:', sizes[0][1], sizes[0][0] // 1024, 'КБ | CSS:', len(CSS) // 1024, 'КБ')

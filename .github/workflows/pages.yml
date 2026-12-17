@@ -1,4 +1,8 @@
-# Сборка и публикация сайта: любое изменение (из админки или вручную) → build.py → GitHub Pages
+# Сборка и публикация сайта: любое изменение (из админки или вручную) → build.py → GitHub Pages и свой хостинг.
+# Свой хостинг (рег.ру) включается в Settings → Secrets and variables → Actions:
+#   переменные SITE_URL (https://домен), DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH (папка сайта), DEPLOY_KNOWN_HOSTS (ssh-keyscan сервера),
+#   DEPLOY_PORT (если не 22), секрет DEPLOY_SSH_KEY (закрытый ключ для входа по SSH).
+#   SITE_INDEX=1 — открыть сайт поисковикам; PAGES_REDIRECT=1 — старый адрес на GitHub Pages переадресует на SITE_URL.
 name: Сборка сайта
 on:
   push:
@@ -20,6 +24,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Сборка страниц из content/ и src/
+        env:
+          SITE_MOVED_TO: ${{ vars.PAGES_REDIRECT == '1' && vars.SITE_URL || '' }}
         run: python build.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
@@ -34,3 +40,49 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  hosting:
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Сборка для своего домена
+        env:
+          SITE_BASE: /
+          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_INDEX: ${{ vars.SITE_INDEX }}
+        run: |
+          test -n "$SITE_URL" || { echo 'Не задана переменная SITE_URL (адрес сайта)'; exit 1; }
+          python build.py
+      - name: Админка без чужих CDN — скрипт Sveltia лежит рядом с сайтом (из России unpkg открывается не всегда)
+        run: |
+          url=$(grep -o 'https://unpkg.com/@sveltia/cms@[^"]*sveltia-cms.js' site/admin/index.html | head -n1 || true)
+          if [ -n "$url" ]; then
+            curl -fsSL --retry 3 "$url" -o site/admin/sveltia-cms.js
+            [ "$(wc -c < site/admin/sveltia-cms.js)" -gt 100000 ]
+            sed -i "s#$url#sveltia-cms.js?v=${GITHUB_SHA::8}#" site/admin/index.html
+          fi
+      - name: Выкладка на хостинг по SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          # --delete стирает на сервере всё, чего нет в сборке: выкладываем только в папку этого сайта (в её пути есть имя домена)
+          domain=$(printf '%s' "$SITE_URL" | sed -E 's#^https?://##; s#[/:].*$##')
+          test -n "$domain" || { echo 'Не задан SITE_URL'; exit 1; }
+          case "$DEPLOY_PATH" in *..*) echo 'В DEPLOY_PATH нельзя ..'; exit 1;; *"$domain"*) ;; *) echo "DEPLOY_PATH должен вести в папку сайта $domain, сейчас: '$DEPLOY_PATH'"; exit 1;; esac
+          test -n "$DEPLOY_USER" && test -f site/index.html && test -f site/404.html
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -rlpcz --chmod=D755,F644 --delete --delete-delay --delay-updates \
+            --exclude=.well-known/ --exclude=cgi-bin/ --exclude=.user.ini --exclude=.php-version --exclude=error_log --exclude=php_errorlog \
+            -e "ssh -p $PORT -i $HOME/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes" site/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
