@@ -6,7 +6,10 @@
 (function (w) {
   'use strict';
   var REPO = 'i78424325/doctor-marketplace-v2', BRANCH = 'main', KEY_PATH = 'src/admin/journal-key.json';
-  var API = 'https://api.github.com', PRIV = 'dm-journal-private', WHO = 'dm-admin-who';
+  // Кто вошёл в админку — кладёт сервер (admin/_inc/lib.php, dm_gate). Тогда к GitHub ходим через сервер (admin/gh.php):
+  // ключ GitHub хранится только там, а имя и IP для журнала даёт сервер — без сторонних сервисов.
+  var ME = w.DM_USER || null;
+  var API = ME ? w.location.origin + '/admin/gh/api/v3' : 'https://api.github.com', PRIV = 'dm-journal-private', WHO = 'dm-admin-who';
   var store = function (s) {
     return {
       get: function (k) { try { return w[s].getItem(k); } catch (e) { return null; } },
@@ -21,9 +24,10 @@
 
   /* ---------- вход и имя ---------- */
   function token() {
+    if (ME) return 'dm-session'; // настоящий ключ подставит сервер
     try { var u = JSON.parse(LS.get('sveltia-cms.user') || 'null'); return u && typeof u.token === 'string' ? u.token : ''; } catch (e) { return ''; }
   }
-  function who() { return LS.get(WHO) || ''; }
+  function who() { return ME ? ME.name : (LS.get(WHO) || ''); }
   function setWho(n) { n = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 40); if (n) LS.set(WHO, n); return n; }
   function whoFromLink() { // ссылка входа со страницы ssylka.html несёт имя получателя
     var m = (w.location.hash || '').match(/^#\/signin\/([A-Za-z0-9_\-+\/=]+)/);
@@ -55,6 +59,7 @@
   /* ---------- IP и браузер ---------- */
   function timeout(p, ms, fallback) { return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(fallback); }, ms); })]); }
   function ipInfo() {
+    if (ME) return Promise.resolve({ ip: ME.ip || 'не определён', city: '', country: '', org: '' });
     var c = SS.get('dm-ip');
     if (c) { try { var o = JSON.parse(c); if (Date.now() - o.t < 600000) return Promise.resolve(o.d); } catch (e) { /* заново */ } }
     var save = function (d) { SS.set('dm-ip', JSON.stringify({ t: Date.now(), d: d })); return d; };
@@ -126,15 +131,26 @@
       return JSON.stringify(j);
     }, function () { return body; });
   }
+  var relogging = false;
+  function relogin(r) { // вход истёк (8 часов без действий, смена пароля) — на страницу входа и обратно сюда
+    if (r && r.status === 401 && ME && !relogging) {
+      relogging = true;
+      w.location.href = 'login.php?next=' + encodeURIComponent(w.location.pathname + w.location.search);
+    }
+    return r;
+  }
   function installInterceptor() {
     if (w.__dmFetch || !w.fetch) return;
     var orig = w.__dmFetch = w.fetch.bind(w);
     w.fetch = function (input, init) {
       try {
         var url = typeof input === 'string' ? input : (input && input.url) || '';
-        if (url.indexOf('api.github.com/graphql') !== -1 && init && typeof init.body === 'string' && init.body.indexOf('createCommitOnBranch') !== -1) {
-          return addJournal(init.body).then(function (b) { return orig(input, Object.assign({}, init, { body: b })); }, function () { return orig(input, init); });
+        var viaServer = url.indexOf('/admin/gh/') !== -1;
+        if ((viaServer || url.indexOf('api.github.com/graphql') !== -1) && url.indexOf('/graphql') !== -1 && init && typeof init.body === 'string' && init.body.indexOf('createCommitOnBranch') !== -1) {
+          return addJournal(init.body).then(function (b) { return orig(input, Object.assign({}, init, { body: b })); }, function () { return orig(input, init); })
+            .then(relogin);
         }
+        if (viaServer) return orig(input, init).then(relogin);
       } catch (e) { /* не мешаем сохранению */ }
       return orig(input, init);
     };
@@ -188,8 +204,11 @@
       '#dmj .k{background:#4EB679;color:#0B1A12;font-weight:700;opacity:1}#dmj .k:hover{background:#45A96E}';
     var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     var box = document.createElement('div'); box.id = 'dmj';
-    box.innerHTML = '<a class="b k" href="konstruktor.html" target="_blank" rel="noopener">Конструктор: правка прямо на странице</a>' +
-      '<a class="b" href="zhurnal.html" target="_blank" rel="noopener">Журнал правок и откат</a>';
+    var owner = !ME || ME.role === 'owner';
+    box.innerHTML = '<a class="b k" href="konstruktor' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Конструктор: правка прямо на странице</a>' +
+      (owner ? '<a class="b" href="zhurnal' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Журнал правок и откат</a>' : '') +
+      (ME && owner ? '<a class="b" href="users.php">Пользователи и журнал входов</a>' : '') +
+      (ME ? '<a class="b" href="logout.php">Выйти (' + String(ME.name).replace(/[<>&"]/g, '') + ')</a>' : '');
     document.body.appendChild(box);
     var ask = function () {
       if (who() || !token() || box.querySelector('.c')) return;

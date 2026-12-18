@@ -9,7 +9,11 @@ backend:
   name: github
   repo: i78424325/doctor-marketplace-v2
   branch: main
-  auth_methods: [token]  # вход по ключу доступа или по ссылке со страницы admin/ssylka.html
+  # Вход — по логину и паролю на сайте (admin/login.php). К GitHub админка ходит через сервер (admin/gh.php):
+  # он пускает только вошедших и сам подставляет ключ, в браузер ключ не попадает.
+  api_root: '{{site}}admin/gh'
+  include_credentials: true
+  auth_methods: [token]
   commit_messages:
     create: 'Админка: добавлено «{{slug}}» ({{collection}})'
     update: 'Админка: изменено «{{slug}}» ({{collection}})'

@@ -1454,6 +1454,20 @@ for _f in list((OUT / 'admin').glob('*.yml')) + list((OUT / 'admin').glob('*.htm
     # адрес сайта и версия файлов — от текущей сборки (остальные {{…}} в config.yml — шаблоны самой админки)
     _f.write_text(_f.read_text(encoding='utf-8').replace('{{base}}', BASE).replace('{{site}}', SITE).replace('{{ver}}', VER)
                   .replace("'{{service_options}}'", json.dumps([{'label': s['title'], 'value': s['slug']} for s in SERVICES], ensure_ascii=False)), encoding='utf-8')
+if OWN:  # свой домен: страницы админки открываются только после входа по логину (admin/*.php), сами страницы — в закрытой admin/_app
+    for _n in ('index.html', 'konstruktor.html', 'zhurnal.html'):
+        shutil.move(str(OUT / 'admin' / _n), str(OUT / 'admin' / '_app' / _n))
+    (OUT / 'admin' / 'ssylka.html').unlink(missing_ok=True)  # ссылки с ключом внутри больше не нужны
+elif (OUT / 'admin').exists():  # GitHub Pages не умеет PHP: вместо админки — подсказка, где она теперь
+    _admin_url = os.environ.get('ADMIN_URL', 'https://doctormarketplace.ru/admin/')
+    shutil.rmtree(OUT / 'admin')
+    (OUT / 'admin').mkdir()
+    (OUT / 'admin' / 'index.html').write_text(
+        '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta name="robots" content="noindex,nofollow"><title>Админка переехала</title></head>'
+        '<body style="font:18px/1.5 system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 20px">'
+        '<h1>Админка переехала</h1><p>Теперь вход по логину и паролю: <a href="%s">%s</a></p></body></html>' % (esc(_admin_url), esc(_admin_url)),
+        encoding='utf-8')
 (OUT / 'js').mkdir()
 for name in ('site', 'voice', 'brief'):
     (OUT / 'js' / (name + '.js')).write_text(tokens((SRC / 'js' / (name + '.js')).read_text(encoding='utf-8')), encoding='utf-8')

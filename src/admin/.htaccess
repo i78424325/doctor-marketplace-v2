@@ -1,0 +1,10 @@
+# Админка: страницы открываются только после входа (PHP), служебные папки admin/_inc и admin/_app закрыты.
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+RewriteEngine On
+# PHP за FastCGI не видит заголовок Authorization без этой строки — он нужен прокси к GitHub
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteRule ^gh/ gh.php [L]
+# старые адреса страниц админки — только через вход
+RewriteRule ^(index|konstruktor|zhurnal|ssylka)\.html$ - [R=404,L]
+</IfModule>

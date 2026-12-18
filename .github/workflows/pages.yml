@@ -58,11 +58,12 @@ jobs:
           python build.py
       - name: Админка без чужих CDN — скрипт Sveltia лежит рядом с сайтом (из России unpkg открывается не всегда)
         run: |
-          url=$(grep -o 'https://unpkg.com/@sveltia/cms@[^"]*sveltia-cms.js' site/admin/index.html | head -n1 || true)
+          page=site/admin/_app/index.html  # страница админки открывается только после входа (admin/index.php)
+          url=$(grep -o 'https://unpkg.com/@sveltia/cms@[^"]*sveltia-cms.js' "$page" | head -n1 || true)
           if [ -n "$url" ]; then
             curl -fsSL --retry 3 "$url" -o site/admin/sveltia-cms.js
             [ "$(wc -c < site/admin/sveltia-cms.js)" -gt 100000 ]
-            sed -i "s#$url#sveltia-cms.js?v=${GITHUB_SHA::8}#" site/admin/index.html
+            sed -i "s#$url#sveltia-cms.js?v=${GITHUB_SHA::8}#" "$page"
           fi
       - name: Выкладка на хостинг по SSH
         env:

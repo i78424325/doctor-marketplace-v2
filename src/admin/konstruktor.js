@@ -7,7 +7,11 @@
   'use strict';
   const J = window.DMJournal || null;
   const BASE = location.pathname.replace(/admin\/[^/]*$/, '');
-  const API = 'https://api.github.com';
+  // После входа по логину (window.DM_USER) к GitHub ходим через сервер: admin/gh.php сам подставит ключ.
+  const VIA_SERVER = !!window.DM_USER;
+  const API = VIA_SERVER ? location.origin + '/admin/gh/api/v3' : 'https://api.github.com';
+  const GQL = VIA_SERVER ? location.origin + '/admin/gh/api/graphql' : 'https://api.github.com/graphql';
+  const SELF = VIA_SERVER ? 'konstruktor.php' : 'konstruktor.html';
   const PAGE = (new URLSearchParams(location.search).get('page') || 'home').replace(/[^a-z0-9-]/g, '') || 'home'; // какую страницу правим
   const DRAFT = 'dm-builder-draft:' + PAGE; // у каждой страницы свой черновик
   const EDIT = BASE + 'admin/edit/' + PAGE + '/';
@@ -111,7 +115,7 @@
     bindShell();
     try {
       const r = await fetch(EDIT + 'data.json?nc=' + Date.now(), { cache: 'no-store' });
-      if (r.status === 404 && PAGE !== 'home') { location.replace('konstruktor.html'); return; } // такой страницы в конструкторе нет — на главную
+      if (r.status === 404 && PAGE !== 'home') { location.replace(SELF); return; } // такой страницы в конструкторе нет — на главную
       if (!r.ok) throw new Error('HTTP ' + r.status);
       S.data = await r.json();
     } catch (e) {
@@ -141,7 +145,7 @@
     ui.undo = $('#k-undo'); ui.redo = $('#k-redo'); ui.toast = $('#k-toast'); ui.modal = $('#k-modal'); ui.login = $('#k-login');
     ui.page = $('#k-page'); ui.close = $('#k-close');
     ui.pub.addEventListener('click', publish);
-    ui.page.addEventListener('change', () => leave('konstruktor.html' + (ui.page.value === 'home' ? '' : '?page=' + encodeURIComponent(ui.page.value)), 'page'));
+    ui.page.addEventListener('change', () => leave(SELF + (ui.page.value === 'home' ? '' : '?page=' + encodeURIComponent(ui.page.value)), 'page'));
     ui.close.addEventListener('click', () => leave('./', 'close'));
     ui.undo.addEventListener('click', undo);
     ui.redo.addEventListener('click', redo);
@@ -1152,7 +1156,7 @@
       };
       let body = JSON.stringify(req);
       if (J && J.addJournal) body = await J.addJournal(body); // строка журнала: кто, когда, IP — зашифровано для владельца
-      const r = await fetch(API + '/graphql', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body });
+      const r = await fetch(GQL, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) throw new Error('Ключ входа больше не работает. Войдите в админку заново по своей ссылке.');
       const err = j && j.errors && j.errors[0];
