@@ -143,7 +143,7 @@ foreach (array_reverse(array_slice($lines, -60)) as $line) {
 }
 
 dm_page('Пользователи админки',
-    '<p class="row"><a class="btn small dark" href="./">← В админку</a><a class="btn small ghost" href="logout.php">Выйти</a></p>'
+    '<p class="row"><a class="btn small dark" href="./">← В админку</a><a class="btn small ghost" href="leads.php">Заявки</a><a class="btn small ghost" href="logout.php">Выйти</a></p>'
     . ($msg !== '' ? '<p class="ok" role="status">' . dm_h($msg) . '</p>' : '')
     . ($err !== '' ? '<p class="err" role="alert">' . dm_h($err) . '</p>' : '')
     . ($link !== '' ? '<div class="ok"><p><b>Ссылка для ' . dm_h($linkFor) . '</b> — отправьте её этому человеку. Она одноразовая, действует 3 дня, второй раз здесь не покажется:</p><p class="link">' . dm_h($link) . '</p></div>' : '')

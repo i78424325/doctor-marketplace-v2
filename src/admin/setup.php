@@ -63,7 +63,9 @@ if (dm_is_post()) {
         $err = 'Пароли не совпадают.';
     } elseif (($w = dm_weak_password($p1, $v['login'])) !== null) {
         $err = $w;
-    } elseif (!preg_match('/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/', $token)) {
+    } elseif (preg_match('/^gh[opsu]_/', $token)) {
+        $err = 'Это классический ключ — он открывает все ваши репозитории. Нужен ключ «Fine-grained» только для репозитория сайта: он начинается с github_pat_.';
+    } elseif (!preg_match('/^github_pat_[A-Za-z0-9_]{20,}$/', $token)) {
         $err = 'Это не похоже на ключ GitHub: он начинается с github_pat_.';
     } elseif (($check = dm_check_token($token)) !== null) {
         dm_fail($ipKey);

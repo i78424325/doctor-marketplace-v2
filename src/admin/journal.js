@@ -207,7 +207,7 @@
     var owner = !ME || ME.role === 'owner';
     box.innerHTML = '<a class="b k" href="konstruktor' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Конструктор: правка прямо на странице</a>' +
       (owner ? '<a class="b" href="zhurnal' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Журнал правок и откат</a>' : '') +
-      (ME && owner ? '<a class="b" href="users.php">Пользователи и журнал входов</a>' : '') +
+      (ME && owner ? '<a class="b" href="leads.php">Заявки с сайта</a><a class="b" href="users.php">Пользователи и журнал входов</a>' : '') +
       (ME ? '<a class="b" href="logout.php">Выйти (' + String(ME.name).replace(/[<>&"]/g, '') + ')</a>' : '');
     document.body.appendChild(box);
     var ask = function () {

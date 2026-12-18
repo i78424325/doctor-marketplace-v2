@@ -4,7 +4,7 @@ content/ — всё, что правится в админке /admin: конт�
 src/     — шаблоны, стили, скрипты и иконки. Результат — site/ (готовые страницы для GitHub Pages или любого хостинга).
 Стили и иконки вшиваются в каждую страницу, поэтому на старте нет лишних запросов. Только стандартная библиотека Python 3.9+.
 Адрес сайта: переменные окружения SITE_BASE и SITE_URL (по умолчанию копия на GitHub Pages; для своего домена SITE_BASE=/)."""
-import hashlib, html, json, math, os, pathlib, re, shutil, sys, time, unicodedata, urllib.parse
+import base64, hashlib, html, json, math, os, pathlib, re, shutil, sys, time, unicodedata, urllib.parse
 
 P = pathlib.Path(__file__).resolve().parent
 SRC, OUT, C = P / 'src', P / 'site', P / 'content'
@@ -181,6 +181,8 @@ RESERVED = {'uslugi', 'sait', 'keysy', 'o-nas', 'voprosy', 'kontakty', 'novosti'
 PAGES = sorted((dict(p, slug=slugify(p.get('url') or p['_file'])) for p in entries('pages')), key=lambda p: (slugify(p['_file']) != p['slug'], p['_file']))
 PAGES = uniq(PAGES, taken=RESERVED, what='Страница')
 COMPANY = S.get('company_name') or 'Доктор Маркетплейс'
+_le = str(S.get('lead_endpoint') or '').strip()
+LEAD_ENDPOINT = _le if re.match(r'^(https://|/)', _le) else (BASE + 'api/lead.php' if OWN else '')  # пусто — формы в демо-режиме (GitHub Pages)
 
 # ---------- ссылки, медиа, мини-Markdown ----------
 def media(u):
@@ -220,7 +222,7 @@ def inline(s):
     s = str(s or '')
     s = re.sub(r'\\([\\`*_{}\[\]()#+\-.!|<>~])', lambda m: hold(esc(m.group(1))), s)  # \* → *
     s = re.sub(r'`([^`]+)`', lambda m: hold('<code>%s</code>' % esc(m.group(1))), s)
-    s = re.sub(r'\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)', hold_url, s)
+    s = re.sub(r'\]\(\s*(<[^>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\s*\)', hold_url, s)
     s = esc(s).replace('&amp;nbsp;', '&nbsp;')
     s = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', s)
     s = re.sub(r'~~(.+?)~~', r'<s>\1</s>', s)
@@ -326,6 +328,8 @@ def video_html(url, poster='', autoplay=False):
         url = html.unescape(m.group(1))
     if url.startswith('//'):
         url = 'https:' + url
+    elif re.match(r'^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(ru|com|be|net|tv|org|me)/', url, re.I):
+        url = 'https://' + url
     if re.search(r'\.(mp4|webm|mov|m4v)(\?|#|$)', url, re.I) or not re.match(r'^https?://', url, re.I):
         return '<video controls playsinline preload="%s"%s%s src="%s"></video>' % (
             'auto' if autoplay else 'none', ' autoplay' if autoplay else '', ' poster="%s"' % esc(media(poster)) if poster else '', esc(media(url)))
@@ -334,7 +338,7 @@ def video_html(url, poster='', autoplay=False):
     if m:
         src = 'https://rutube.ru/play/embed/' + m.group(1)
     elif re.search(r'(vk\.com|vk\.ru|vkvideo\.ru)/video_ext\.php\?', url, re.I):
-        src = url + ('&autoplay=1' if autoplay and 'autoplay=' not in url else '')
+        src = url + ('&autoplay=1' if autoplay and 'autoplay=' not in url else '') if re.match(r'^https://(www\.)?(vk\.com|vk\.ru|vkvideo\.ru)/video_ext\.php\?', url, re.I) else ''
     else:
         m = re.search(r'(?:vk\.com|vkvideo\.ru|vk\.ru)/\S*?(?:video|clip)(-?\d+)_(\d+)', url, re.I)
         if m:
@@ -362,7 +366,7 @@ def price_html(s, cls='price'):
 MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 def ru_date(d):
     m = re.match(r'(\d{4})-(\d{2})-(\d{2})', d or '')
-    return '%d %s %s' % (int(m.group(3)), MONTHS[int(m.group(2)) - 1], m.group(1)) if m else esc(d or '')
+    return '%d %s %s' % (int(m.group(3)), MONTHS[int(m.group(2)) - 1], m.group(1)) if m and 1 <= int(m.group(2)) <= 12 else esc(d or '')
 
 def crumbs(*items):
     parts = ['<a href="{{base}}">Главная</a>']
@@ -412,10 +416,12 @@ def bento_html(ed=False):
     return ''.join(out)
 
 def answer_html(a):
-    """Ответ в вопросах — это HTML (можно ссылки). Пустая строка — новый абзац, перенос — новая строка; {{base}} — адрес сайта."""
-    a = str(a or '').replace('\r\n', '\n').replace('{{base}}', BASE).replace('{', '&#123;')
+    """Ответ в вопросах: текст с разметкой как везде — **жирный**, [ссылка](адрес). HTML не пропускаем: чужой код в ответе не выполнится.
+    Пустая строка — новый абзац, перенос — новая строка. Старые ответы со ссылкой <a href="…">…</a> переводим в [текст](адрес)."""
+    a = str(a or '').replace('\r\n', '\n')
+    a = re.sub(r'<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)</a>', lambda m: '[%s](%s)' % (re.sub(r'<[^>]+>', '', m.group(2)), m.group(1).replace('{{base}}', '/')), a, flags=re.I | re.S)
     parts = [p.strip() for p in re.split(r'\n\s*\n', a) if p.strip()]
-    return ''.join('<p>%s</p>' % p.replace('\n', '<br>') for p in parts) or '<p></p>'
+    return ''.join('<p>%s</p>' % '<br>'.join(inline(l) for l in p.split('\n')) for p in parts).replace('{', '&#123;') or '<p></p>'
 
 def faq_html(items):
     return ''.join('<details><summary>%s<span class="pm">{{icon:plus}}</span></summary><div class="ans">%s</div></details>'
@@ -461,7 +467,7 @@ def clients_html(ed=False, b=None):
         items = ''.join('<li class="ph">{{icon:image}}<span>Логотип клиента</span></li>' for _ in range(7))
     h_id = hid(b, 'cl-h') if b else 'cl-h'  # у копии блока свой id заголовка
     return ('<section class="clients" aria-labelledby="%s"><div class="wrap clients-head"><h2 class="clients-h" id="%s"%s>%s</h2></div>'
-            '<div class="marquee"><div class="marquee-in"><ul>%s</ul><ul aria-hidden="true">%s</ul></div></div></section>'
+            '<div class="marquee"><div class="marquee-in"><ul>%s</ul><ul aria-hidden="true" inert>%s</ul></div></div></section>'
             % (h_id, h_id, es(ed, 'clients') + ea(ed, 'title', fb='Наши клиенты'), esc(CLIENTS.get('title') or 'Наши клиенты'), items, items))
 
 def who_html(cards, ed=False):
@@ -872,6 +878,14 @@ def block_html(b):
 # Сайт собирается дважды: обычная страница и версия для редактора admin/edit/ — с пометками полей и скрытыми блоками.
 BG = {'page': 'var(--bg)', 'alt': 'var(--bg2)', 'white': 'var(--s1)', 'mint': '#E7F2EB', 'sand': '#F5EFE3'}
 
+def form_ids(form, b):
+    """Форма в копии блока: свои id (и ссылки label for/aria на них), чтобы на странице не было двух одинаковых."""
+    if b['id'] == b['type']:
+        return form
+    sfx = '-' + b['id']
+    return re.sub(r'\b(id|for|aria-describedby|aria-labelledby|aria-controls)="([^"]+)"',
+                  lambda m: '%s="%s"' % (m.group(1), ' '.join(x + sfx for x in m.group(2).split())), form)
+
 def hid(b, base):
     """id заголовка блока: у копии блока свой, чтобы на странице не было двух одинаковых."""
     return base if b['id'] == b['type'] else '%s-%s' % (base, b['id'])
@@ -1075,13 +1089,13 @@ def blk_contact(b, d, ed):
     return ('<section class="sec sec-tight" aria-label="Заявка и контакты"><div class="wrap"><div class="cta-box"><div>'
             '<h2 class="heading-5"%s>%s</h2><ul class="checks"%s>%s</ul>'
             '<h2 class="heading-6" style="margin-top:40px"%s>%s</h2><p class="body-6 muted" style="margin-top:8px"%s>%s</p>'
-            '<div class="msg-row"><a class="msg-btn msg-max" href="{{base}}kontakty/" data-lead data-channel="max"><b class="max-mini">MAX</b>MAX</a>'
+            '<div class="msg-row"><a class="msg-btn msg-max" href="{{base}}kontakty/" data-lead data-channel="max"><b class="max-mini" aria-hidden="true">MAX</b>MAX</a>'
             '<a class="msg-btn msg-tg" href="{{base}}kontakty/" data-lead data-channel="tg">{{icon:telegram-logo}}Telegram</a></div>'
             '<div class="contacts"><a href="tel:{{phone_href}}">{{icon:phone}}{{phone}}</a><a href="mailto:{{email}}">{{icon:envelope-simple}}{{email}}</a></div>'
             '<div class="docs">{{doc-links}}</div></div><div>'
             % (ea(ed, 'meet_title', fb=CONTACT[0]), esc(d.get('meet_title') or CONTACT[0]), el(ed, 'items'), meet,
                ea(ed, 'msg_title', fb=CONTACT[1]), esc(d.get('msg_title') or CONTACT[1]), ea(ed, 'msg_text', fb=CONTACT[2]), esc(d.get('msg_text') or CONTACT[2]))
-            + CONTACT_FORM + '</div></div></div></section>')
+            + form_ids(CONTACT_FORM, b) + '</div></div></div></section>')
 
 PARTNER = ('Сайты и Телеграм-боты для селлеров: свой интернет-магазин, цены и заказы под контролем.', 'Услуга «Сайт для селлера»')
 def blk_partners(b, d, ed):
@@ -1279,7 +1293,7 @@ def chat_alt_html():
 def widgets_html():
     tg, mx = S.get('telegram_url', ''), S.get('max_url', '')
     out = WIDGETS
-    for k, v in (('{{tg-raw}}', esc(tg)), ('{{max-raw}}', esc(mx)), ('{{endpoint}}', esc(S.get('lead_endpoint', ''))),
+    for k, v in (('{{tg-raw}}', esc(tg)), ('{{max-raw}}', esc(mx)), ('{{endpoint}}', esc(LEAD_ENDPOINT)),
                  ('{{mtg}}', esc(S.get('manager_telegram_url') or tg)), ('{{mmax}}', esc(S.get('manager_max_url') or mx)),
                  ('{{chat_label}}', esc(S.get('chat_label') or 'Напишите нам, мы онлайн')),
                  ('{{chat_greeting}}', esc(S.get('chat_greeting') or 'Здравствуйте! Чем помочь вашему магазину?')), ('{{chat-alt}}', chat_alt_html()),
@@ -1322,7 +1336,7 @@ def proj_feature_html():
     slug, name, kind, url, sb, text, tags = PROJECTS[0]
     return ('<article class="proj-feature" data-reveal><div class="proj-copy"><span class="chip chip-accent"><i class="dot"></i>%s</span><h3>%s</h3><p>%s</p>'
             '<ul class="tags">%s</ul><a class="link-arrow link-acc" href="%s" target="_blank" rel="noopener"><span>Открыть сайт</span>{{icon:arrow-up-right}}</a></div>'
-            '<div class="proj-art"><div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span class="url">%s<span>megaopt</span></span></div>'
+            '<div class="proj-art" aria-hidden="true"><div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span class="url">%s<span>megaopt</span></span></div>'
             '<img src="{{base}}img/work/%s-d.webp" alt="Сайт «%s» на компьютере" width="1600" height="1000" loading="lazy" decoding="async"></div>%s</div></article>'
             % (kind, name, text, ''.join('<li>%s</li>' % t for t in tags), url, LOCK, slug, name, phone_html(slug, sb, 'Сайт «%s» на телефоне' % name)))
 def demos_html():
@@ -1352,7 +1366,7 @@ parts = re.split(r'<!--@page ([a-z0-9-]+)-->', (SRC / 'pages' / 'inner.html').re
 inner = {parts[i]: parts[i + 1] for i in range(1, len(parts), 2)}
 FAQ_LD = '<script type="application/ld+json">%s</script>' % json.dumps({'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [
     {'@type': 'Question', 'name': str(i['q']), 'acceptedAnswer': {'@type': 'Answer', 'text': re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', answer_html(i.get('a'))))).strip()}}
-    for i in FAQ]}, ensure_ascii=False).replace('</', '<\\/').replace('{{', '{\\u007b')
+    for i in FAQ]}, ensure_ascii=False).replace('<', '\\u003c').replace('{{', '{\\u007b')
 
 # ---------- страницы из блоков (главная, «Услуги», «Сайт для селлера», «О компании», «Вопросы», «Контакты», «Новости») ----------
 SITE_DOCS = {k: load_doc(k) for k, _, _, _ in PAGE_KEYS}
@@ -1414,7 +1428,7 @@ def article_ld(n):
         ld['image'] = [abs_url(media(n['cover']))]
     if n['topic']:
         ld['articleSection'] = n['topic']
-    return '<script type="application/ld+json">%s</script>' % json.dumps(ld, ensure_ascii=False).replace('</', '<\\/').replace('{{', '{\\u007b')
+    return '<script type="application/ld+json">%s</script>' % json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c').replace('{{', '{\\u007b')
 
 def doc_page(d):
     nav = ''.join('<li><a href="{{base}}dokumenty/%s/"%s>%s</a></li>' % (o['slug'], ' aria-current="page"' if o['slug'] == d['slug'] else '', esc(o['title'])) for o in DOCS)
@@ -1458,6 +1472,11 @@ if OWN:  # свой домен: страницы админки открываю
     for _n in ('index.html', 'konstruktor.html', 'zhurnal.html'):
         shutil.move(str(OUT / 'admin' / _n), str(OUT / 'admin' / '_app' / _n))
     (OUT / 'admin' / 'ssylka.html').unlink(missing_ok=True)  # ссылки с ключом внутри больше не нужны
+    if (SRC / 'api').exists():  # приём заявок с сайта: api/lead.php, почта — из «Контактов»
+        shutil.copytree(SRC / 'api', OUT / 'api')
+        _lead = OUT / 'api' / 'lead.php'
+        _mail = re.sub(r"[^A-Za-z0-9@._+-]", '', str(S.get('email') or ''))
+        _lead.write_text(_lead.read_text(encoding='utf-8').replace('{{lead_email}}', _mail), encoding='utf-8')
 elif (OUT / 'admin').exists():  # GitHub Pages не умеет PHP: вместо админки — подсказка, где она теперь
     _admin_url = os.environ.get('ADMIN_URL', 'https://doctormarketplace.ru/admin/')
     shutil.rmtree(OUT / 'admin')
@@ -1504,6 +1523,7 @@ for _k, _u, _c, _t in PAGE_KEYS:  # admin/edit/<ключ>/ — страница 
         'key': _k, 'title': _t, 'url': BASE + _u, 'file': 'content/site/%s.json' % _k, 'sha': blob_sha('site/%s.json' % _k)}), ensure_ascii=False), encoding='utf-8')
 (OUT / '404.html').write_text(page('404', 'Страница не найдена — %s' % COMPANY, 'Такой страницы нет.', fill(inner['404']), sticky=False), encoding='utf-8')
 brief = tokens((SRC / 'brief' / 'index.html').read_text(encoding='utf-8')).replace('{{css}}', CSS + CSS_BRIEF)
+brief = brief.replace('</head>', '<meta name="dm-endpoint" content="%s">\n</head>' % esc(LEAD_ENDPOINT), 1)
 (OUT / 'brief').mkdir()
 (OUT / 'brief' / 'index.html').write_text(brief, encoding='utf-8')
 (OUT / 'favicon.svg').write_text(MARK.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace(' aria-hidden="true" focusable="false"', ''), encoding='utf-8')
@@ -1514,6 +1534,26 @@ _lastmod = {p: d for p, d in _lastmod.items() if re.fullmatch(r'\d{4}-\d{2}-\d{2
 (OUT / 'robots.txt').write_text('User-agent: *\n%s\n' % ('Allow: /\nSitemap: %ssitemap.xml' % SITE if INDEX else 'Disallow: /'), encoding='utf-8')
 (OUT / '.nojekyll').write_text('', encoding='utf-8')
 if OWN:  # хостинг с Apache (рег.ру). На https переводит галочка в ispmanager: «Сайты» → домен → «Перенаправлять HTTP-запросы в HTTPS»
+    # Защитные заголовки. Встроенные скрипты страниц разрешаем по отпечаткам (sha256) — считаем их здесь, из готовых страниц,
+    # чтобы после любой правки шаблона заголовок совпадал сам. Чужой вставленный скрипт браузер не выполнит.
+    _sha = set()
+    for _f in OUT.rglob('*.html'):
+        if _f.relative_to(OUT).parts[0] == 'admin':
+            continue
+        for _m in re.finditer(r'<script(?![^>]*\bsrc=)([^>]*)>(.*?)</script>', _f.read_text(encoding='utf-8'), re.S | re.I):
+            _ty = re.search(r'\btype="([^"]*)"', _m.group(1))
+            if _ty and _ty.group(1).lower() == 'application/ld+json':
+                continue  # JSON-LD — данные, не код (speculationrules считаем: старым Chrome нужен отпечаток)
+            _sha.add("'sha256-%s'" % base64.b64encode(hashlib.sha256(_m.group(2).encode('utf-8')).digest()).decode())
+    _lead_origin = (re.match(r'^https://[^/]+', LEAD_ENDPOINT) or [''])[0]
+    CSP_SITE = ("default-src 'self'; script-src 'self' %s 'inline-speculation-rules' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob: https:; "
+                "connect-src 'self'%s; frame-src https://rutube.ru https://vk.com https://vk.ru https://vkvideo.ru https://www.youtube-nocookie.com; "
+                "frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests") % (' '.join(sorted(_sha)), ' ' + _lead_origin if _lead_origin else '')
+    CSP_ADMIN = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; "
+                 "font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' blob: https:; "
+                 "connect-src 'self' blob: data: https://api.github.com https://www.githubstatus.com https://*.githubusercontent.com https://unpkg.com; "
+                 "frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self' blob:; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'")
     (OUT / '.htaccess').write_text('''# Собрано build.py для своего домена. Не править на сервере: при следующей выкладке файл заменится.
 ErrorDocument 404 /404.html
 AddDefaultCharset utf-8
@@ -1536,8 +1576,22 @@ Header set Cache-Control "public, max-age=2592000"
 <FilesMatch "\\.(webp|png|jpe?g|svg|ico)$">
 Header set Cache-Control "public, max-age=604800"
 </FilesMatch>
+# защита: только https, не встраивать в чужие сайты, не угадывать тип файла, без лишних разрешений браузера
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Strict-Transport-Security "max-age=31536000"
+Header always set Permissions-Policy "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"
+<If "%{REQUEST_URI} =~ m#^/admin/#">
+Header always set Referrer-Policy "no-referrer"
+Header always set X-Robots-Tag "noindex, nofollow"
+Header always set Content-Security-Policy "@@CSP_ADMIN@@"
+</If>
+<Else>
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Content-Security-Policy "@@CSP_SITE@@"
+</Else>
 </IfModule>
-''', encoding='utf-8')
+'''.replace('@@CSP_ADMIN@@', CSP_ADMIN).replace('@@CSP_SITE@@', CSP_SITE), encoding='utf-8')
 if MOVED:  # копия на старом адресе: любая страница (и ссылка входа в админку с #хвостом) открывает такую же на новом
     _js_to, _js_base = (json.dumps(x).replace('</', '<\\/') for x in (MOVED, BASE))
     for _f in OUT.rglob('*.html'):

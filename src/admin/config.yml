@@ -137,7 +137,7 @@ singletons:
         summary: '{{fields.name}}'
         fields:
           - { name: name, label: 'Название клиента', widget: string }
-          - { name: image, label: 'Логотип', widget: image, hint: 'PNG или SVG с прозрачным фоном' }
+          - { name: image, label: 'Логотип', widget: image, hint: 'PNG или WebP с прозрачным фоном' }
           - { name: url, label: 'Ссылка на магазин (необязательно)', widget: string, required: false }
 
   - name: contacts
@@ -156,7 +156,7 @@ singletons:
       - { name: chat_label, label: 'Надпись на кнопке чата', widget: string, default: 'Напишите нам, мы онлайн' }
       - { name: chat_greeting, label: 'Первое сообщение в чате', widget: string }
       - { name: footer_text, label: 'Текст в подвале сайта', widget: text }
-      - { name: logo, label: 'Логотип (квадратный значок)', widget: image, required: false, hint: 'Пусто — фирменный значок с пульсом. Лучше PNG или SVG 128×128' }
+      - { name: logo, label: 'Логотип (квадратный значок)', widget: image, required: false, hint: 'Пусто — фирменный значок с пульсом. Лучше PNG или WebP 128×128' }
       - { name: lead_endpoint, label: 'Адрес приёма заявок (заполняет разработчик)', widget: string, required: false, hint: 'Сервер, который передаёт заявки в amoCRM и менеджеру. Пусто — формы работают в демо-режиме' }
 
   - name: faq
@@ -173,7 +173,7 @@ singletons:
         summary: '{{fields.q}}'
         fields:
           - { name: q, label: 'Вопрос', widget: string }
-          - { name: a, label: 'Ответ', widget: text, hint: 'Пустая строка — новый абзац' }
+          - { name: a, label: 'Ответ', widget: text, hint: 'Пустая строка — новый абзац. Ссылка: [текст](адрес), например [бриф](brief/). Жирный: **текст**' }
           - { name: topic, label: 'Раздел', widget: select, required: false, default: general, options: [{ label: 'Общий вопрос', value: general }, { label: 'Вопрос о сайте для селлера', value: site }], hint: 'Вопросы о сайте показываются на странице «Сайт для селлера»' }
 
   - divider: true

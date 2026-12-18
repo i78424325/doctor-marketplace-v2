@@ -88,7 +88,7 @@
         var v = fmtVal(q), need = q.r && !v;
         return '<div><dt>' + NUM[q.id] + '. ' + esc(q.t) + '</dt><dd' + (v ? '' : ' class="empty' + (need ? ' need' : '') + '"') + '>' + esc(v || (need ? 'Нужен ответ — это обязательный вопрос' : 'Без ответа')) + '</dd></div>';
       }).join('') + '</dl></section>';
-    }).join('') + '</div><div class="bdone" id="bdone" hidden tabindex="-1"><span class="ok">' + CHECK + '</span><h3 class="heading-5">Бриф готов</h3><p>Это демо-версия сайта: в рабочей версии бриф сразу придёт команде в Телеграм и на почту. Пока можно скопировать ответы или скачать их файлом.</p><div class="row"><button type="button" class="btn btn-ghost btn-sm" id="copy">' + '{{icon:copy}}' + '<span>Скопировать ответы</span></button><button type="button" class="btn btn-ghost btn-sm" id="dl">' + '{{icon:download-simple}}' + '<span>Скачать файлом</span></button><button type="button" class="btn btn-ghost btn-sm" id="again"><span>Заполнить заново</span></button></div></div>';
+    }).join('') + '</div><div class="bdone" id="bdone" hidden tabindex="-1"><span class="ok">' + CHECK + '</span><h3 class="heading-5">Бриф готов</h3><p id="bdone-note">Это демо-версия сайта: в рабочей версии бриф сразу придёт команде в Телеграм и на почту. Пока можно скопировать ответы или скачать их файлом.</p><div class="row"><button type="button" class="btn btn-ghost btn-sm" id="copy">' + '{{icon:copy}}' + '<span>Скопировать ответы</span></button><button type="button" class="btn btn-ghost btn-sm" id="dl">' + '{{icon:download-simple}}' + '<span>Скачать файлом</span></button><button type="button" class="btn btn-ghost btn-sm" id="again"><span>Заполнить заново</span></button></div></div>';
   }
   function asText() {
     var dt = new Date(), lines = ['Бриф на создание интернет-магазина — Доктор Маркетплейс', 'Дата: ' + dt.toLocaleDateString('ru-RU'), ''];
@@ -173,14 +173,26 @@
     var miss = firstMissing();
     if (miss > -1) { go(miss); validStep(); say('Ответьте на обязательный вопрос — и бриф можно отправить'); return; }
     next.classList.add('loading'); next.setAttribute('aria-busy', 'true');
-    setTimeout(function () {
+    // адрес приёма заявок кладёт сборка (meta dm-endpoint); без него — демо: ничего не отправляем
+    var em = d.querySelector('meta[name="dm-endpoint"]'), endpoint = em ? em.getAttribute('content') : '';
+    var finish = function (ok) {
       next.classList.remove('loading'); next.removeAttribute('aria-busy');
       var done = d.getElementById('bdone');
-      if (!done || step < STEPS.length) return; // за эту секунду ушли с проверки — отправку не показываем
-      try { localStorage.removeItem(KEY); } catch (x) {}
+      if (!done || step < STEPS.length) return; // пока отправляли, ушли с проверки — результат не показываем
+      if (!ok) { say('Не получилось отправить бриф. Попробуйте ещё раз — ответы сохранены'); return; }
+      if (endpoint) { // ответы стираем только после настоящей отправки
+        try { localStorage.removeItem(KEY); } catch (x) {}
+        var note = d.getElementById('bdone-note'); if (note) note.textContent = 'Бриф отправлен команде. Если нужно, сохраните себе копию ответов.';
+      }
       next.hidden = true; back.hidden = true; next.closest('.bnav').hidden = true; ttl.textContent = 'Бриф готов'; lbl.textContent = 'Готово';
       done.hidden = false; done.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' }); done.focus({ preventScroll: true });
-    }, 1100);
+    };
+    if (!endpoint) { setTimeout(function () { finish(true); }, 1100); return; }
+    if (!next._bid) next._bid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); // повтор после сбоя — тот же бриф
+    var ctrl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
+    fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, signal: ctrl ? ctrl.signal : undefined,
+      body: JSON.stringify({ type: 'brief', lead_id: next._bid, text: asText(), page: location.pathname, source: document.referrer || '' }) })
+      .then(function (r) { clearTimeout(timer); finish(r.ok); }, function () { clearTimeout(timer); finish(false); });
   });
   var restore = d.getElementById('restore');
   if (restore && Object.keys(A).some(function (k) { return has((A[k] || {}).v); })) {

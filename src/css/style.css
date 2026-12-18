@@ -5,7 +5,7 @@
 :root{
   --bg:#F4F3EF;--bg2:#ECEBE5;--s1:#FFFFFF;--s2:#F7F6F2;--s3:#EEEDE7;--s4:#DEDDD5;
   --line:rgba(16,32,24,.08);--line2:rgba(16,32,24,.14);
-  --text:#121C16;--muted:#56625C;--dim:#87918C;
+  --text:#121C16;--muted:#56625C;--dim:#5F6964;
   --brand:#4EB679;--brand2:#45A96E;--ink:#0B1A12;--acc:#237A4B;--lead:#13804A;
   --deep:#0F3B2A;--deep2:#164A35;--deep3:#1E5A41;
   --gold:#C9A257;--gold2:#E4C27D;--gold-ink:#8A6A2B;--gold08:rgba(201,162,87,.1);--gold16:rgba(201,162,87,.18);
@@ -1047,3 +1047,20 @@ textarea.inp{min-height:112px;resize:vertical;padding-right:56px}
 .blk-bg{background:var(--bgc)!important}
 @media (min-width:768px){.blk-pt{padding-top:var(--pt)!important}.blk-pb{padding-bottom:var(--pb)!important}.blk-hd{display:none!important}}
 @media (max-width:767px){.blk-ptm{padding-top:var(--ptm)!important}.blk-pbm{padding-bottom:var(--pbm)!important}.blk-hm{display:none!important}}
+
+/* ---- правки по проверке вёрстки (18.12) ---- */
+/* карусели: прилипшая к краю экрана карточка получает такой же отступ, как у страницы */
+.bento-scroll,.demos{scroll-padding-inline:var(--gut)}
+/* плитка «Бизнес-трекер»: макет панели не режет цифры пополам — плавно уходит в фон */
+@media (max-width:1099px){.tile-biznes-treker .viz{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}}
+/* открытый чат на широком экране: кнопки мессенджеров не выглядывают из-под окна */
+@media (min-width:1280px){.chat-on .dock-btn{opacity:0;visibility:hidden;pointer-events:none}}
+/* «Записаться на консультацию» в боковой карточке — в одну строку */
+.aside-cta .btn{white-space:nowrap;padding-inline:16px}
+.badge-new{font-size:11px}
+/* телефон: в ссылки легко попасть пальцем (зона нажатия ≥ 40px, вид не меняется) */
+@media (max-width:767px){
+  .footer ul a,.crumbs a,.docs a,.contacts a,.link-arrow,.tel{padding-block:10px;margin-block:-10px}
+  .footer ul{gap:12px}
+  .nf,.check,.nav .nav-cta{min-height:40px}
+}

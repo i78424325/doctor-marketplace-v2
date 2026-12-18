@@ -8,6 +8,7 @@ declare(strict_types=1);
  * в браузер он не попадает. Каждая правка сайта записывается в закрытый журнал: кто, когда, с какого IP, какие файлы.
  */
 require __DIR__ . '/_inc/lib.php';
+@ini_set('memory_limit', '512M'); // загрузка большой картинки или видео: тело запроса проверяется целиком
 
 $user = dm_user();
 session_write_close(); // не держать сессию, пока ждём GitHub: админка шлёт много запросов сразу
@@ -60,6 +61,89 @@ if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
     $body = (string)file_get_contents('php://input');
     if (strlen($body) > 50 * 1024 * 1024) {
         dm_json(413, ['message' => 'Слишком большой файл']);
+    }
+}
+
+// Что можно менять через админку: только тексты сайта и загруженные картинки (dm_path_ok).
+// Код сайта, PHP и настройки сервера — только разработчик через git: взлом аккаунта редактора не даст доступа к хостингу.
+$deny = static function (string $why) use ($user): void {
+    dm_log('отказ: ' . $why, ['login' => $user['login']]);
+    dm_json(403, ['message' => $why]);
+};
+$denyPath = static function (string $p) use ($deny): void {
+    $deny('Через админку меняются только тексты и картинки сайта (jpg, png, webp, gif, avif, pdf, mp4, webm), а не «' . mb_substr($p, 0, 120) . '»');
+};
+if ($graphql) {
+    $j = json_decode((string)$body, true);
+    if (!is_array($j) || array_is_list($j) || !is_string($j['query'] ?? null)) {
+        dm_json(400, ['message' => 'Bad Request']);
+    }
+    // строки и комментарии GraphQL — не код: убираем, чтобы проверять только сам запрос
+    $q = (string)preg_replace_callback('/"""[\s\S]*?"""|"(?:[^"\\\\\r\n]|\\\\.)*"|#[^\r\n]*/', static fn($m) => $m[0][0] === '#' ? ' ' : '""', $j['query']);
+    if (preg_match('/(?<![A-Za-z0-9_])mutation(?![A-Za-z0-9_])/', $q)) {
+        // единственная разрешённая запись — createCommitOnBranch(input: $переменная), ровно как шлют Sveltia и конструктор
+        $flat = (string)preg_replace('/[\s,\x{FEFF}]+/u', '', $q);
+        if (!preg_match('/^mutation(?:[A-Za-z_]\w*)?\(\$([A-Za-z_]\w*):CreateCommitOnBranchInput!\)\{createCommitOnBranch\(input:\$\1\)\{(.*)\}\}$/s', $flat, $m)) {
+            $deny('Админка умеет только сохранять правки');
+        }
+        $inner = (string)preg_replace('/[A-Za-z_]\w*:file\(path:""\)/', '', $m[2]); // Sveltia спрашивает id сохранённых файлов
+        $depth = 0;
+        $okSel = (bool)preg_match('/^[A-Za-z0-9_{}]*$/', $inner);
+        for ($i = 0, $n = strlen($inner); $okSel && $i < $n; $i++) {
+            $depth += $inner[$i] === '{' ? 1 : ($inner[$i] === '}' ? -1 : 0);
+            $okSel = $depth >= 0;
+        }
+        if (!$okSel || $depth !== 0) {
+            $deny('Админка умеет только сохранять правки');
+        }
+        $input = $j['variables'][$m[1]] ?? null;
+        $br = is_array($input) ? ($input['branch'] ?? null) : null;
+        if (!is_array($br) || isset($br['id']) || strcasecmp((string)($br['repositoryNameWithOwner'] ?? ''), DM_REPO) !== 0) {
+            $deny('Сохранять можно только в репозиторий сайта');
+        }
+        $paths = [];
+        dm_gql_paths($input, $paths);
+        foreach ($paths as $p) {
+            if (!dm_path_ok($p, $user['role'])) {
+                $denyPath($p);
+            }
+        }
+    }
+    unset($j, $q, $flat, $inner, $input, $br, $paths); // картинки приходят base64 — не держать в памяти копии
+    $obj = json_decode((string)$body);
+    $body = (string)json_encode($obj, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); // GitHub получит ровно то, что проверили
+    unset($obj);
+} elseif (!in_array($method, ['GET', 'HEAD'], true)) {
+    $repo = '/repos/' . DM_REPO;
+    $sub = strncmp($api, $repo . '/', strlen($repo) + 1) === 0 ? substr($api, strlen($repo)) : '';
+    if (($method === 'PUT' || $method === 'DELETE') && strncmp($sub, '/contents/', 10) === 0) {
+        if (!dm_path_ok(substr($sub, 10), $user['role'])) {
+            $denyPath(substr($sub, 10));
+        }
+    } elseif ($method === 'POST' && in_array($sub, ['/git/blobs', '/git/trees', '/git/commits'], true)) {
+        // новые объекты git сами ничего не меняют — проверка будет, когда на них переводят ветку (ниже)
+    } elseif ($method === 'PATCH' && preg_match('~^/git/refs/heads/([A-Za-z0-9._-]+)$~', $sub, $rm)) {
+        // откат из журнала: смотрим, какие файлы изменятся на ветке, — все должны быть из разрешённых
+        $b = json_decode((string)$body, true);
+        $sha = is_array($b) ? (string)($b['sha'] ?? '') : '';
+        if (!preg_match('/^[0-9a-f]{40}$/', $sha) || !empty($b['force'])) {
+            $deny('Перезапись истории через админку запрещена');
+        }
+        [$code, $c] = dm_gh($cfg['github_token'], 'GET', $repo . '/compare/' . $rm[1] . '...' . $sha);
+        $files = is_array($c) ? (array)($c['files'] ?? []) : [];
+        if ($code !== 200 || !in_array($c['status'] ?? '', ['ahead', 'identical'], true) || count($files) >= 300) {
+            $deny('Не получилось проверить откат — попробуйте ещё раз');
+        }
+        foreach ($files as $f) {
+            foreach ([$f['filename'] ?? '', $f['previous_filename'] ?? null] as $p) {
+                if ($p !== null && !dm_path_ok((string)$p, $user['role'])) {
+                    $denyPath((string)$p);
+                }
+            }
+        }
+        $body = (string)json_encode(['sha' => $sha, 'force' => false]);
+    } else {
+        $deny('Этого админка не делает');
     }
 }
 

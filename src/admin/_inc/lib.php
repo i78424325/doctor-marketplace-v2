@@ -97,6 +97,72 @@ function dm_log(string $what, array $extra = []): void
     @file_put_contents(dm_priv() . '/journal.log', json_encode($row, JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
 }
 
+/* ---------- что можно менять через админку ---------- */
+
+/**
+ * Через админку меняются только тексты сайта (content/*.json) и загруженные файлы (src/img/uploads: картинки, pdf, видео).
+ * Код сайта — build.py, шаблоны, PHP, .htaccess — только разработчик через git: так взлом аккаунта редактора
+ * не превратится в доступ к хостингу.
+ */
+function dm_path_ok(string $p, string $role): bool
+{
+    $p = ltrim(str_replace('\\', '/', $p), '/');
+    if ($p === '' || strpos($p, '..') !== false || preg_match('~(^|/)\.~', $p) || preg_match('/[\x00-\x1f]/', $p)) {
+        return false;
+    }
+    if (strncmp($p, 'content/', 8) === 0) {
+        return (bool)preg_match('~\.json$~i', $p);
+    }
+    if (strncmp($p, 'src/img/uploads/', 16) === 0) {
+        return (bool)preg_match('~^src/img/uploads/[^/]+\.(webp|png|jpe?g|gif|avif|pdf|mp4|webm)$~i', $p);
+    }
+    return $p === 'src/admin/journal-key.json' && $role === 'owner';
+}
+
+/** Все пути из fileChanges (additions/deletions) в переменных GraphQL — где бы они ни лежали. */
+function dm_gql_paths($v, array &$out): void
+{
+    if (!is_array($v)) {
+        return;
+    }
+    foreach ($v as $k => $x) {
+        if (($k === 'additions' || $k === 'deletions') && is_array($x)) {
+            foreach ($x as $f) {
+                $out[] = is_array($f) ? (string)($f['path'] ?? '') : '';
+            }
+        } else {
+            dm_gql_paths($x, $out);
+        }
+    }
+}
+
+/** Запрос к GitHub с ключом сервера: [код ответа, разобранный JSON или null]. */
+function dm_gh(string $token, string $method, string $path, ?string $body = null): array
+{
+    $ch = curl_init('https://api.github.com' . $path);
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_ENCODING => '',
+        CURLOPT_HTTPHEADER => [
+            'Authorization: Bearer ' . $token,
+            'User-Agent: doctormarketplace-admin',
+            'Accept: application/vnd.github+json',
+            'X-GitHub-Api-Version: 2022-11-28',
+        ],
+    ]);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $out = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    return [$code, is_string($out) ? json_decode($out, true) : null];
+}
+
 /* ---------- кто пришёл ---------- */
 
 function dm_ip(): string

@@ -962,7 +962,7 @@
     const when = new Date(d.t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     modal('<h2>Есть неопубликованные правки</h2><p>Черновик от ' + esc(when) + '. Вернуть его на страницу?</p>' +
       (d.rev !== S.rev ? '<p class="pwarn" style="margin:0">С тех пор сайт меняли. Если те же данные успели изменить в админке, при публикации конструктор предупредит.</p>' : ''),
-      [['Вернуть черновик', () => applyDraft(d), 'primary'], ['Удалить черновик', () => LS.del(DRAFT)]]);
+      [['Вернуть черновик', () => applyDraft(d), 'primary'], ['Удалить черновик', () => LS.del(DRAFT)]], true); // без ответа черновик затёрся бы новыми правками
   }
   function applyDraft(d) {
     const dirty = new Set(d.dirty && d.dirty.length ? d.dirty : ['page']);
@@ -1200,7 +1200,7 @@
   }
 
   /* ---------- окна и сообщения ---------- */
-  function modal(html, buttons) {
+  function modal(html, buttons, sticky) { // sticky: Esc не закрывает — нужен ответ кнопкой
     const m = ui.modal;
     m.innerHTML = '<div class="kmb" role="dialog" aria-modal="true">' + html + '<div class="kma">' +
       buttons.map((b, i) => '<button type="button" class="kbtn ' + (b[2] === 'primary' ? 'kprimary' : 'kghost') + '" data-i="' + i + '">' + esc(b[0]) + '</button>').join('') + '</div></div>';
@@ -1212,7 +1212,7 @@
       m.hidden = true;
       if (f) f();
     };
-    m.onkeydown = e => { if (e.key === 'Escape') m.hidden = true; else if (e.key === 'Enter' && e.target.id === 'k-name') { e.preventDefault(); const b = $('[data-i="0"]', m); if (b) b.click(); } };
+    m.onkeydown = e => { if (e.key === 'Escape') { if (!sticky) m.hidden = true; } else if (e.key === 'Enter' && e.target.id === 'k-name') { e.preventDefault(); const b = $('[data-i="0"]', m); if (b) b.click(); } };
     const first = $('[data-i="0"]', m);
     if (first) first.focus();
   }

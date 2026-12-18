@@ -3,7 +3,7 @@
   <a class="btn btn-primary dock-cta" href="{{base}}kontakty/" data-lead><span class="d-long">Бесплатная консультация</span><span class="d-short">Консультация</span>{{icon:arrow-right}}</a>
   <a class="dock-btn dock-max" href="{{base}}kontakty/" data-lead data-channel="max" aria-label="Написать в MAX"><b>MAX</b></a>
   <a class="dock-btn dock-tg" href="{{base}}kontakty/" data-lead data-channel="tg" aria-label="Написать в Telegram">{{icon:telegram-logo}}</a>
-  <button class="dock-chat" type="button" id="chat-open" aria-controls="chat" aria-expanded="false"><span class="dock-ic">{{icon:chat-circle-dots}}<i class="dot"></i></span><span class="dock-t">{{chat_label}}</span></button>
+  <button class="dock-chat" type="button" id="chat-open" aria-controls="chat" aria-expanded="false" aria-label="Напишите нам — мы онлайн"><span class="dock-ic">{{icon:chat-circle-dots}}<i class="dot"></i></span><span class="dock-t">{{chat_label}}</span></button>
 </div>
 
 <section class="chat" id="chat" aria-labelledby="chat-h" hidden>
@@ -42,7 +42,7 @@
     <p class="sheet-lead">Оставьте телефон — перезвоним и договоримся о времени. Или запишитесь в MAX и Telegram за пару касаний.</p>
     <div class="seg" role="tablist" aria-label="Способ связи">
       <button type="button" role="tab" id="t-form" aria-controls="p-form" aria-selected="true" data-tab="form">{{icon:phone}}Телефон</button>
-      <button type="button" role="tab" id="t-max" aria-controls="p-max" aria-selected="false" data-tab="max" tabindex="-1"><b class="max-mini">MAX</b>MAX</button>
+      <button type="button" role="tab" id="t-max" aria-controls="p-max" aria-selected="false" data-tab="max" tabindex="-1"><b class="max-mini" aria-hidden="true">MAX</b>MAX</button>
       <button type="button" role="tab" id="t-tg" aria-controls="p-tg" aria-selected="false" data-tab="tg" tabindex="-1">{{icon:telegram-logo}}Telegram</button>
     </div>
     <div class="pane" id="p-tg" role="tabpanel" aria-labelledby="t-tg" data-pane="tg" hidden>
@@ -61,7 +61,7 @@
         <div class="qr-copy">
           <b class="qr-t"><span class="d-only">Наведите камеру телефона на код</span><span class="m-only">Запись в пару касаний</span></b>
           <span>Откроется наш бот в MAX: он спросит имя и номер телефона, а менеджер сразу напишет вам.</span>
-          <a class="btn btn-max" data-go="max" href="{{base}}kontakty/" target="_blank" rel="noopener" aria-disabled="true"><b class="max-mini">MAX</b><span>Открыть MAX</span></a>
+          <a class="btn btn-max" data-go="max" href="{{base}}kontakty/" target="_blank" rel="noopener" aria-disabled="true"><b class="max-mini" aria-hidden="true">MAX</b><span>Открыть MAX</span></a>
         </div>
       </div>
     </div>
