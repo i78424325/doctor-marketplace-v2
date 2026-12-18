@@ -20,9 +20,6 @@ $in = json_decode($raw, true);
 if (!is_array($in)) {
     dm_json(400, ['ok' => false, 'error' => 'bad request']);
 }
-if (!empty($in['website'])) { // скрытое поле-ловушка: человек его не видит и не заполняет
-    dm_json(200, ['ok' => true]);
-}
 
 $limit = dm_limit_file('lead:' . dm_ip());
 $prev = json_decode((string)@file_get_contents($limit), true);
@@ -58,6 +55,8 @@ $lead = [
     'consent_ads' => !empty($in['consent_ads']),
     'ip' => dm_ip(),
     'ua' => $s($_SERVER['HTTP_USER_AGENT'] ?? '', 300),
+    // скрытое поле-ловушка заполнено — скорее всего бот; сохраняем с пометкой (вдруг автозаполнение браузера), но без письма
+    'spam' => trim((string)(is_scalar($in['website'] ?? null) ? $in['website'] : '')) !== '',
 ];
 $empty = $type === 'brief' ? $lead['text'] === '' : ($lead['name'] === '' && $lead['contact'] === '' && !$lead['messages']);
 if ($empty) {
@@ -71,7 +70,7 @@ if ($saved === false) {
 
 // Письмо на почту сайта — по возможности; заявка уже сохранена и видна в админке.
 $to = (string)(dm_load('config.json')['lead_email'] ?? '') ?: DM_LEAD_EMAIL;
-if (filter_var($to, FILTER_VALIDATE_EMAIL)) {
+if (!$lead['spam'] && filter_var($to, FILTER_VALIDATE_EMAIL)) {
     $kind = ['lead' => 'Заявка с сайта', 'chat' => 'Сообщение в чате сайта', 'brief' => 'Бриф с сайта'][$type];
     $subject = $kind . ($lead['name'] !== '' ? ': ' . $lead['name'] : '') . ($lead['service'] !== '' ? ' — ' . $lead['service'] : '');
     $lines = [$kind, 'Время (МСК): ' . $lead['t']];

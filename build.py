@@ -182,7 +182,11 @@ PAGES = sorted((dict(p, slug=slugify(p.get('url') or p['_file'])) for p in entri
 PAGES = uniq(PAGES, taken=RESERVED, what='Страница')
 COMPANY = S.get('company_name') or 'Доктор Маркетплейс'
 _le = str(S.get('lead_endpoint') or '').strip()
-LEAD_ENDPOINT = _le if re.match(r'^(https://|/)', _le) else (BASE + 'api/lead.php' if OWN else '')  # пусто — формы в демо-режиме (GitHub Pages)
+# свой адрес приёма заявок — только https://хост/путь или путь на сайте; кавычки, пробелы и переводы строк не пропускаем:
+# адрес попадает в заголовок CSP в .htaccess, и из настроек сайта нельзя дописать туда строки конфигурации сервера
+if not re.fullmatch(r'(?:/(?!/)|https://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/|$))[A-Za-z0-9._~/?#@!$&*+,;=%:-]*', _le):
+    _le = ''
+LEAD_ENDPOINT = _le or (BASE + 'api/lead.php' if OWN else '')  # пусто — формы в демо-режиме (GitHub Pages)
 
 # ---------- ссылки, медиа, мини-Markdown ----------
 def media(u):
@@ -1072,6 +1076,7 @@ def blk_faq_page(b, d, ed):
 CONTACT = ('Что будет на встрече', 'Удобнее в мессенджере?', 'Наведите камеру на QR-код или нажмите кнопку — бот запишет вас за пару касаний.')
 CONTACT_FORM = (
     '<form class="form" id="consult-form" data-lead-form novalidate>'
+    '<input class="visually-hidden" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">'  # ловушка для ботов: человек это поле не видит
     '<div class="field"><label for="f-name">Как к вам обращаться <b>*</b></label><input class="inp" id="f-name" name="name" type="text" autocomplete="name" placeholder="Имя" required><p class="err" id="f-name-err" aria-live="polite"></p></div>'
     '<div class="field"><label for="f-contact">Телефон или ник в Телеграме <b>*</b></label><input class="inp" id="f-contact" name="contact" type="text" autocomplete="tel" placeholder="+7 900 000-00-00 или @username" required><p class="err" id="f-contact-err" aria-live="polite"></p></div>'
     '<div class="field"><label for="f-store">Название магазина или ссылка</label><input class="inp" id="f-store" name="store" type="text" autocomplete="organization" placeholder="Например, «Уютный дом» на Wildberries"></div>'
@@ -1545,7 +1550,7 @@ if OWN:  # хостинг с Apache (рег.ру). На https переводит
             if _ty and _ty.group(1).lower() == 'application/ld+json':
                 continue  # JSON-LD — данные, не код (speculationrules считаем: старым Chrome нужен отпечаток)
             _sha.add("'sha256-%s'" % base64.b64encode(hashlib.sha256(_m.group(2).encode('utf-8')).digest()).decode())
-    _lead_origin = (re.match(r'^https://[^/]+', LEAD_ENDPOINT) or [''])[0]
+    _lead_origin = (re.match(r'https://[A-Za-z0-9.-]+(?::\d{1,5})?', LEAD_ENDPOINT) or [''])[0]
     CSP_SITE = ("default-src 'self'; script-src 'self' %s 'inline-speculation-rules' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
                 "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob: https:; "
                 "connect-src 'self'%s; frame-src https://rutube.ru https://vk.com https://vk.ru https://vkvideo.ru https://www.youtube-nocookie.com; "
@@ -1554,6 +1559,9 @@ if OWN:  # хостинг с Apache (рег.ру). На https переводит
                  "font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' blob: https:; "
                  "connect-src 'self' blob: data: https://api.github.com https://www.githubstatus.com https://*.githubusercontent.com https://unpkg.com; "
                  "frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self' blob:; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'")
+    for _v in (CSP_SITE, CSP_ADMIN):  # в .htaccess значение в кавычках: кавычка или перевод строки сломали бы конфигурацию сервера
+        if re.search(r'["\\\r\n]', _v):
+            sys.exit('build.py: недопустимый символ в заголовке CSP — .htaccess не записан')
     (OUT / '.htaccess').write_text('''# Собрано build.py для своего домена. Не править на сервере: при следующей выкладке файл заменится.
 ErrorDocument 404 /404.html
 AddDefaultCharset utf-8

@@ -63,7 +63,7 @@ foreach (array_slice($all, 0, 300) as $r) {
     }
     $text = !empty($r['text']) ? '<details><summary>Ответы брифа</summary><div class="log">' . dm_h((string)$r['text']) . '</div></details>' : '';
     $cards .= '<section style="border-top:1px solid rgba(16,32,24,.1);padding:16px 0">'
-        . '<p class="row"><span class="tag">' . dm_h($kinds[$r['type'] ?? 'lead'] ?? 'Заявка') . '</span><b>' . dm_h((string)($r['t'] ?? '')) . '</b>'
+        . '<p class="row"><span class="tag">' . dm_h($kinds[$r['type'] ?? 'lead'] ?? 'Заявка') . '</span>' . (!empty($r['spam']) ? '<span class="tag" style="background:#fde2e2;color:#8a1c1c">Похоже на спам</span>' : '') . '<b>' . dm_h((string)($r['t'] ?? '')) . '</b>'
         . '<span class="muted">' . dm_h($contact !== '' ? $contact : 'без контакта') . '</span>' . $links . '</p>'
         . ($rows !== '' ? '<table>' . $rows . '</table>' : '') . $text
         . '<p class="muted" style="margin-top:8px">Согласие на обработку ПД: ' . (!empty($r['consent_pd']) ? 'да' : 'нет') . ' · на рекламу: ' . (!empty($r['consent_ads']) ? 'да' : 'нет') . ' · IP ' . dm_h((string)($r['ip'] ?? '')) . '</p></section>';

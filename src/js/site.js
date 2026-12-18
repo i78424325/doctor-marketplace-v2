@@ -334,7 +334,7 @@
       send({
         lead_id: form._lid, type: 'lead', channel: 'form', name: val('name'), contact: val('contact'), store: val('store'),
         service: (svc && svc.value) || cur.service, comment: val('comment'), page: location.pathname,
-        source: source(), campaign: mem.get('dm-camp') || '', consent_pd: true, consent_ads: !!(adsBox && adsBox.checked)
+        source: source(), campaign: mem.get('dm-camp') || '', consent_pd: true, consent_ads: !!(adsBox && adsBox.checked), website: val('website')
       }, function (ok) {
         btn.classList.remove('loading'); btn.removeAttribute('aria-busy'); form.removeAttribute('data-busy');
         if (!ok) { if (errP) errP.textContent = 'Не получилось отправить заявку. Позвоните нам' + (phone ? ': ' + phone : '') + ' — или напишите в Telegram.'; return; }
