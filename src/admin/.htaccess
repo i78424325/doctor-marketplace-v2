@@ -1,5 +1,6 @@
 # Админка: страницы открываются только после входа (PHP), служебные папки admin/_inc и admin/_app закрыты.
-DirectoryIndex index.php
+# index.html — для страниц-заготовок конструктора admin/edit/<страница>/
+DirectoryIndex index.php index.html
 <IfModule mod_rewrite.c>
 RewriteEngine On
 # PHP за FastCGI не видит заголовок Authorization без этой строки — он нужен прокси к GitHub
