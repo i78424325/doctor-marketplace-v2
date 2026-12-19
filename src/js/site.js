@@ -8,6 +8,8 @@
   if (qa) root.classList.add('qa');
   var $ = function (s, c) { return (c || d).querySelector(s); };
   var $$ = function (s, c) { return Array.prototype.slice.call((c || d).querySelectorAll(s)); };
+  // © в подвале: текущий год из часов посетителя — сайт не нужно пересобирать к Новому году
+  $$('[data-year]').forEach(function (e) { var y = new Date().getFullYear(); if (+e.textContent < y) e.textContent = y; });
   var IO = 'IntersectionObserver' in w;
   var BASE = '{{base}}';
   var mem = {

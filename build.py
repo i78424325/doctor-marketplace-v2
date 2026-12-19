@@ -890,6 +890,23 @@ def form_ids(form, b):
     return re.sub(r'\b(id|for|aria-describedby|aria-labelledby|aria-controls)="([^"]+)"',
                   lambda m: '%s="%s"' % (m.group(1), ' '.join(x + sfx for x in m.group(2).split())), form)
 
+def copy_years():
+    """© в подвале: «год начала–текущий год» (год начала — «Контакты» в админке или прямо в подвале в конструкторе).
+    Текущий год сайт сам обновит в браузере (site.js, [data-year]), пересобирать к Новому году не нужно."""
+    y = time.strftime('%Y')
+    f = str(S.get('founded_year') or '').strip()
+    if re.fullmatch(r'(19|20)\d{2}', f) and f < y:
+        return '<span class="fy">%s</span>–<span data-year>%s</span>' % (f, y)
+    return '<span data-year>%s</span>' % y
+
+def edit_footer(h):
+    """Страница для конструктора: подвал правится прямо на странице — текст о компании и год начала (файл content/settings.json)."""
+    h = h.replace('<footer class="footer">', '<footer class="footer" data-src="settings">', 1)
+    h = h.replace('<p class="foot-about">', '<p class="foot-about" data-e="footer_text">', 1)
+    if '<span class="fy">' in h:
+        return h.replace('<span class="fy">', '<span class="fy" data-e="founded_year" data-fb="год начала">', 1)
+    return h.replace('© <span data-year>', '© <span class="fy" data-e="founded_year" data-fb="год начала"></span>–<span data-year>', 1)
+
 def hid(b, base):
     """id заголовка блока: у копии блока свой, чтобы на странице не было двух одинаковых."""
     return base if b['id'] == b['type'] else '%s-%s' % (base, b['id'])
@@ -1273,7 +1290,7 @@ def logo_html():
 def tokens(text):
     for k, v in (('{{logo}}', logo_html()), ('{{logo-osecom}}', OSECOM), ('{{ver}}', VER), ('{{site}}', SITE), ('{{company}}', esc(COMPANY)),
                  ('{{phone}}', esc(S.get('phone', ''))), ('{{phone_href}}', esc(S.get('phone_href', ''))), ('{{email}}', esc(S.get('email', ''))),
-                 ('{{year}}', time.strftime('%Y')), ('{{base}}', BASE)):
+                 ('{{year}}', time.strftime('%Y')), ('{{copy-years}}', copy_years()), ('{{base}}', BASE)):
         text = text.replace(k, v)
     text = re.sub(r'\{\{icon:([a-z0-9-]+)\}\}', lambda m: icons.get(m.group(1), icons['check']), text)
     left = [t for t in re.findall(r'\{\{[^}]*\}\}', text) if t != '{{css}}']
@@ -1516,14 +1533,14 @@ EDIT_COMMON = {
     'rev': REV, 'ver': VER, 'repo': os.environ.get('GITHUB_REPOSITORY') or 'i78424325/doctor-marketplace-v2', 'branch': 'main',
     'pages': [{'key': k, 'title': t, 'url': BASE + u} for k, u, _, t in PAGE_KEYS],
     'sources': {n: {'file': 'content/%s.json' % n, 'doc': (F if n == 'founder' else jload('%s.json' % n)) or {}, 'sha': blob_sha('%s.json' % n)}
-                for n in ('stats', 'founder', 'services', 'clients', 'steps', 'video')},
+                for n in ('stats', 'founder', 'services', 'clients', 'steps', 'video', 'settings')},
     'types': {t: {'name': v[0], 'about': v[1], 'options': BLOCK_OPTIONS.get(t, [])} for t, v in BLOCKS.items()},
     'defaults': BLOCK_DEFAULTS, 'library': LIB, 'bg': BG,
 }
 for _k, _u, _c, _t in PAGE_KEYS:  # admin/edit/<ключ>/ — страница для правки и её данные
     _dir = OUT / 'admin' / 'edit' / _k
     _dir.mkdir(parents=True, exist_ok=True)
-    (_dir / 'index.html').write_text(site_page(_k, True), encoding='utf-8')
+    (_dir / 'index.html').write_text(edit_footer(site_page(_k, True)), encoding='utf-8')
     (_dir / 'data.json').write_text(json.dumps(dict(EDIT_COMMON, doc=SITE_DOCS[_k], page={
         'key': _k, 'title': _t, 'url': BASE + _u, 'file': 'content/site/%s.json' % _k, 'sha': blob_sha('site/%s.json' % _k)}), ensure_ascii=False), encoding='utf-8')
 (OUT / '404.html').write_text(page('404', 'Страница не найдена — %s' % COMPANY, 'Такой страницы нет.', fill(inner['404']), sticky=False), encoding='utf-8')
