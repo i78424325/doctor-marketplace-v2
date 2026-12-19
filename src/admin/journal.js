@@ -196,20 +196,36 @@
 
   /* ---------- админка: кнопка журнала и вопрос «как вас подписывать» ---------- */
   function injectAdminUI() {
-    var css = '#dmj{position:fixed;left:16px;bottom:16px;z-index:2147483000;display:grid;gap:8px;font:14px/20px system-ui,-apple-system,"Segoe UI",sans-serif}' +
-      '#dmj a,#dmj button{font:inherit}#dmj .b{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#0F3B2A;color:#fff;text-decoration:none;box-shadow:0 8px 24px -10px rgba(0,0,0,.5);opacity:.92}' +
-      '#dmj .b:hover{opacity:1}#dmj .c{max-width:300px;padding:14px;border-radius:16px;background:#fff;color:#121C16;box-shadow:0 0 0 1px rgba(16,32,24,.12),0 18px 44px -18px rgba(16,32,24,.35)}' +
+    // одна маленькая кнопка «Меню» в углу: раскрывается по нажатию и не закрывает пункты левой панели Sveltia
+    var css = '#dmj{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:grid;justify-items:start;gap:8px;font:14px/20px system-ui,-apple-system,"Segoe UI",sans-serif}' +
+      '#dmj a,#dmj button{font:inherit}' +
+      '#dmj .t{display:inline-flex;align-items:center;gap:6px;padding:6px 12px 6px 10px;border:0;border-radius:999px;background:#0F3B2A;color:#fff;font-size:13px;line-height:20px;cursor:pointer;box-shadow:0 8px 24px -10px rgba(0,0,0,.5);opacity:.9}' +
+      '#dmj .t:hover,#dmj.open .t{opacity:1}#dmj .t:focus-visible{outline:2px solid #4EB679;outline-offset:2px}' +
+      '#dmj .m{display:none;min-width:240px;padding:6px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(16,32,24,.12),0 18px 44px -18px rgba(16,32,24,.45)}' +
+      '#dmj.open .m{display:grid;gap:2px}' +
+      '#dmj .m a{display:block;padding:8px 12px;border-radius:10px;color:#121C16;text-decoration:none;white-space:nowrap}' +
+      '#dmj .m a:hover,#dmj .m a:focus-visible{background:#EEF6F1;outline:0}' +
+      '#dmj .m a.k{background:#4EB679;color:#0B1A12;font-weight:700}#dmj .m a.k:hover{background:#45A96E}' +
+      '#dmj .c{max-width:300px;padding:14px;border-radius:16px;background:#fff;color:#121C16;box-shadow:0 0 0 1px rgba(16,32,24,.12),0 18px 44px -18px rgba(16,32,24,.35)}' +
       '#dmj .c p{margin:0 0 8px}#dmj .c small{display:block;margin-top:8px;color:#56625C;font-size:12px;line-height:16px}#dmj input{width:100%;padding:8px 10px;border:1px solid rgba(16,32,24,.2);border-radius:10px;font:inherit}' +
       '#dmj .ok{margin-top:8px;padding:8px 12px;border:0;border-radius:999px;background:#4EB679;color:#0B1A12;font-weight:700;cursor:pointer}' +
-      '#dmj .k{background:#4EB679;color:#0B1A12;font-weight:700;opacity:1}#dmj .k:hover{background:#45A96E}';
+      'nav.primary-sidebar{padding-bottom:56px!important}'; // последние пункты левой панели можно прокрутить выше кнопки
     var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     var box = document.createElement('div'); box.id = 'dmj';
     var owner = !ME || ME.role === 'owner';
-    box.innerHTML = '<a class="b k" href="konstruktor' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Конструктор: правка прямо на странице</a>' +
-      (owner ? '<a class="b" href="zhurnal' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Журнал правок и откат</a>' : '') +
-      (ME && owner ? '<a class="b" href="leads.php">Заявки с сайта</a><a class="b" href="users.php">Пользователи и журнал входов</a>' : '') +
-      (ME ? '<a class="b" href="logout.php">Выйти (' + String(ME.name).replace(/[<>&"]/g, '') + ')</a>' : '');
+    box.innerHTML = '<div class="m" id="dmj-m">' +
+      '<a class="k" href="konstruktor' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Конструктор: правка прямо на странице</a>' +
+      (owner ? '<a href="zhurnal' + (ME ? '.php' : '.html') + '" target="_blank" rel="noopener">Журнал правок и откат</a>' : '') +
+      (ME && owner ? '<a href="leads.php">Заявки с сайта</a><a href="users.php">Пользователи и журнал входов</a>' : '') +
+      (ME ? '<a href="logout.php">Выйти (' + String(ME.name).replace(/[<>&"]/g, '') + ')</a>' : '') +
+      '</div><button type="button" class="t" aria-expanded="false" aria-controls="dmj-m" title="Конструктор, журнал, заявки, выход">☰ Меню</button>';
     document.body.appendChild(box);
+    var tg = box.querySelector('.t');
+    var setOpen = function (v) { box.classList.toggle('open', v); tg.setAttribute('aria-expanded', v ? 'true' : 'false'); };
+    tg.addEventListener('click', function () { setOpen(!box.classList.contains('open')); });
+    document.addEventListener('click', function (e) { if (!box.contains(e.target)) setOpen(false); }, true); // клик мимо — закрыть
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && box.classList.contains('open')) { setOpen(false); tg.focus(); } });
+    box.querySelector('.m').addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(false); });
     var ask = function () {
       if (who() || !token() || box.querySelector('.c')) return;
       var c = document.createElement('form'); c.className = 'c';
