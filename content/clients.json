@@ -1,4 +1,20 @@
 {
-  "title": "Наши клиенты",
-  "logos": []
+  "title": "Наши партнеры",
+  "logos": [
+    {
+      "name": "хаер",
+      "image": "/img/uploads/logo.webp",
+      "url": ""
+    },
+    {
+      "name": "дубровский",
+      "image": "/img/uploads/photo_2026-12-23_19-40-13.jpg",
+      "url": ""
+    },
+    {
+      "name": "белла",
+      "image": "/img/uploads/photo_2026-12-23_19-40-23.jpg",
+      "url": ""
+    }
+  ]
 }
