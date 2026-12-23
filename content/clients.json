@@ -8,12 +8,32 @@
     },
     {
       "name": "дубровский",
-      "image": "/img/uploads/photo_2026-12-23_19-40-13.jpg",
+      "image": "/img/uploads/img_1385.jpg",
       "url": ""
     },
     {
       "name": "белла",
-      "image": "/img/uploads/photo_2026-12-23_19-40-23.jpg",
+      "image": "/img/uploads/img_1387.png",
+      "url": ""
+    },
+    {
+      "name": "эпл",
+      "image": "/img/uploads/эпл.png",
+      "url": ""
+    },
+    {
+      "name": "басик",
+      "image": "/img/uploads/img_1391.png",
+      "url": ""
+    },
+    {
+      "name": "фрау химия",
+      "image": "/img/uploads/img_1384-2.png",
+      "url": ""
+    },
+    {
+      "name": "зингер",
+      "image": "/img/uploads/img_1390.png",
       "url": ""
     }
   ]
