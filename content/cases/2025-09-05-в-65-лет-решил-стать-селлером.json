@@ -6,7 +6,9 @@
   ],
   "services": [
     "biznes-treker",
-    "dizain-kartochek"
+    "dizain-kartochek",
+    "seo",
+    "podbor-nishi"
   ],
   "niche": "товары для дома",
   "period": "2 месяца",
