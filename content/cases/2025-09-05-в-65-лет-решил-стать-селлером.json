@@ -26,7 +26,7 @@
         "label": "сентябрь",
         "wb": 320000,
         "ozon": null,
-        "start": false
+        "start": true
       },
       {
         "label": "октябрь",
