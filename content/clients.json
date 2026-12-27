@@ -12,11 +12,6 @@
       "url": ""
     },
     {
-      "name": "белла",
-      "image": "/img/uploads/img_1387.png",
-      "url": ""
-    },
-    {
       "name": "эпл",
       "image": "/img/uploads/эпл.png",
       "url": ""
@@ -37,6 +32,11 @@
       "url": ""
     },
     {
+      "name": "джуна",
+      "image": "/img/uploads/emporio_logo.png",
+      "url": ""
+    },
+    {
       "name": "МШ+",
       "image": "/img/uploads/img_1393.png",
       "url": ""
@@ -47,13 +47,13 @@
       "url": ""
     },
     {
-      "name": "джуна",
-      "image": "/img/uploads/emporio_logo.png",
+      "name": "емпорио",
+      "image": "/img/uploads/junabrand_logo.png",
       "url": ""
     },
     {
-      "name": "емпорио",
-      "image": "/img/uploads/junabrand_logo.png",
+      "name": "корвин",
+      "image": "/img/uploads/watermarked_img_3531471076486020386.png",
       "url": ""
     }
   ]
