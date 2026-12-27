@@ -2,17 +2,17 @@
   "title": "Нам доверяют",
   "logos": [
     {
-      "name": "басик",
+      "name": "басик-",
       "image": "/img/uploads/басик-крупн.webp",
       "url": ""
     },
     {
-      "name": "фрау химия",
+      "name": "фрау химия-",
       "image": "/img/uploads/фрау-крупн.webp",
       "url": ""
     },
     {
-      "name": "джуна",
+      "name": "джуна+",
       "image": "/img/uploads/emporio_logo.png",
       "url": ""
     },
@@ -27,12 +27,12 @@
       "url": ""
     },
     {
-      "name": "корвин",
+      "name": "корвин-",
       "image": "/img/uploads/карвин-крупн.webp",
       "url": ""
     },
     {
-      "name": "емпорио",
+      "name": "емпорио+",
       "image": "/img/uploads/junabrand_logo.png",
       "url": ""
     },
@@ -42,7 +42,7 @@
       "url": ""
     },
     {
-      "name": "тульский пряник",
+      "name": "тульский пряник-",
       "image": "/img/uploads/watermarked_img_3222468126229323357.webp",
       "url": ""
     }
