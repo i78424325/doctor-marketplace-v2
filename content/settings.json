@@ -1,16 +1,16 @@
 {
-  "phone": "8 931 009-10-14",
-  "phone_href": "+79310091014",
+  "company_name": "Доктор Маркетплейс",
+  "phone": "8 910 006 76 26",
+  "phone_href": "+79100067626",
   "email": "doctormarketplace@mail.ru",
-  "telegram_url": "",
   "max_url": "",
-  "manager_telegram_url": "",
+  "telegram_url": "",
   "manager_max_url": "",
+  "manager_telegram_url": "",
   "chat_label": "Напишите нам, мы онлайн",
   "chat_greeting": "Здравствуйте! Чем помочь вашему магазину?",
-  "logo": "",
-  "company_name": "Доктор Маркетплейс",
-  "founded_year": "2021",
   "footer_text": "Полный спектр услуг и опытная команда для вашего успеха на Wildberries и Ozon.",
+  "founded_year": "2021",
+  "logo": "",
   "lead_endpoint": ""
 }
